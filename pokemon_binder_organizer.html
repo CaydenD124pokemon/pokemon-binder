@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pokémon Binder Organizer</title>
+<style>
+:root{--red:#e53935;--ink:#202536;--muted:#687086;--paper:#fff;--bg:#f2f4f8;--line:#e3e6ee}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:linear-gradient(120deg,#d92727,#f05a43);color:white;padding:24px 18px}
+.wrap{max-width:1050px;margin:auto;padding:0 16px}h1{margin:0;font-size:clamp(25px,5vw,38px)}header p{margin:7px 0 0;opacity:.94}
+main{padding:20px 0 40px}.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:0 3px 14px #2025360b}
+.searchrow{display:flex;gap:9px;flex-wrap:wrap}.searchrow input{flex:1;min-width:190px}
+input,select,button{font:inherit;border-radius:10px;padding:11px 12px;border:1px solid #ccd2df;background:white;color:var(--ink)}
+button{background:var(--ink);color:white;border:0;cursor:pointer;font-weight:650}button.secondary{background:#edf0f6;color:var(--ink)}button.red{background:var(--red)}
+.stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:14px;margin-top:12px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.toolbar h2{margin:0;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.slot{min-height:105px;border:1.5px dashed #cbd1de;border-radius:12px;padding:10px;background:#fafbfe;display:flex;flex-direction:column;justify-content:space-between}
+.slot.filled{border-style:solid;border-color:#f0b2ad;background:#fff8f7}
+.slot small{color:var(--muted)}.slot strong{overflow-wrap:anywhere}.slot .actions{display:flex;gap:6px;margin-top:8px}.slot button{font-size:12px;padding:6px 8px}
+.pager{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:16px}.pager span{font-weight:700}
+.results{display:grid;gap:8px;margin-top:12px}.result{background:#fff8f7;border:1px solid #f3c5c1;padding:12px;border-radius:10px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.result small{display:block;color:var(--muted)}.hidden{display:none!important}
+label{display:block;font-size:13px;font-weight:650;margin:8px 0 5px}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.note{font-size:13px;color:var(--muted);line-height:1.5}
+@media(max-width:520px){.grid{gap:7px}.slot{min-height:100px;padding:8px}.formgrid{grid-template-columns:1fr}.slot button{font-size:11px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>⚡ Pokémon Binder Organizer</h1><p>Keep track of every card and exactly where it belongs in your 360-page binder.</p></div></header>
+<main class="wrap">
+<section class="panel">
+ <div class="searchrow"><input id="search" type="search" placeholder="Search card name, set, or card number…"><button class="red" id="searchBtn">Search binder</button><button class="secondary" id="clearSearch">Clear</button></div>
+ <div class="stats"><span><b id="count">0</b> cards saved</span><span>360 pages</span><span>9 pockets per page · 3,240 total spots</span></div>
+ <div id="results" class="results"></div>
+</section>
+<section class="panel" id="editor">
+ <h2 style="margin:0 0 10px">Add a Pokémon card</h2>
+ <div class="formgrid">
+  <div><label for="cardName">Card name *</label><input id="cardName" placeholder="Example: Pikachu" style="width:100%"></div>
+  <div><label for="cardNumber">Card number / set</label><input id="cardNumber" placeholder="Example: 025/198" style="width:100%"></div>
+  <div><label for="pageInput">Binder page (1–360)</label><input id="pageInput" type="number" min="1" max="360" value="1" style="width:100%"></div>
+  <div><label for="pocketInput">Pocket (1–9)</label><select id="pocketInput" style="width:100%"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></div>
+ </div>
+ <p class="note">Pocket numbering goes left to right, top to bottom. Adding a card to an occupied spot will ask before replacing it.</p>
+ <button class="red" id="saveCard">Save card to binder</button>
+ <span id="message" class="note" aria-live="polite"></span>
+</section>
+<section class="panel">
+ <div class="toolbar"><h2 id="pageTitle">Page 1 of 360</h2><div><button class="secondary" id="prev">← Previous</button> <button class="secondary" id="next">Next →</button></div></div>
+ <div class="grid" id="slots"></div>
+ <div class="pager"><button class="secondary" id="first">First</button><span id="pageLabel">Page 1 / 360</span><button class="secondary" id="last">Last</button></div>
+</section>
+<p class="note">Your binder list is saved in this browser on this device. Use the same browser/device to see your saved cards. This organizer starts empty so you can enter the cards you actually own.</p>
+</main>
+<script>
+const KEY='pokemonBinder360_v1';let cards={};let page=1;
+try{cards=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){cards={}}
+const $=id=>document.getElementById(id);
+const key=(p,s)=>`${p}-${s}`;
+function persist(){localStorage.setItem(KEY,JSON.stringify(cards));updateCount();render()}
+function updateCount(){$('count').textContent=Object.keys(cards).length}
+function go(p){page=Math.max(1,Math.min(360,p));render()}
+function render(){
+ $('pageTitle').textContent=`Page ${page} of 360`;$('pageLabel').textContent=`Page ${page} / 360`;
+ $('prev').disabled=page===1;$('first').disabled=page===1;$('next').disabled=page===360;$('last').disabled=page===360;
+ $('slots').innerHTML='';
+ for(let s=1;s<=9;s++){
+  const c=cards[key(page,s)],d=document.createElement('div');d.className='slot'+(c?' filled':'');
+  const top=document.createElement('div');
+  const small=document.createElement('small');small.textContent=`Pocket ${s}`;top.appendChild(small);
+  if(c){const name=document.createElement('strong');name.textContent=c.name;top.appendChild(name);if(c.number){const n=document.createElement('small');n.textContent=c.number;top.appendChild(n)}}
+  else{const empty=document.createElement('small');empty.textContent='Empty pocket';top.appendChild(empty)}
+  d.appendChild(top);
+  if(c){const actions=document.createElement('div');actions.className='actions';const edit=document.createElement('button');edit.className='secondary';edit.textContent='Edit';edit.onclick=()=>loadEdit(page,s);const del=document.createElement('button');del.className='secondary';del.textContent='Remove';del.onclick=()=>{if(confirm('Remove this card from the binder?')){delete cards[key(page,s)];persist()}};actions.append(edit,del);d.appendChild(actions)}
+  else{const add=document.createElement('button');add.className='secondary';add.textContent='+ Add card';add.onclick=()=>{$('pageInput').value=page;$('pocketInput').value=s;$('cardName').focus()};d.appendChild(add)}
+  $('slots').appendChild(d);
+ }
+}
+let editing=null;
+function loadEdit(p,s){const c=cards[key(p,s)];if(!c)return;editing={p,s};$('cardName').value=c.name;$('cardNumber').value=c.number||'';$('pageInput').value=p;$('pocketInput').value=s;$('saveCard').textContent='Update card';$('editor').scrollIntoView({behavior:'smooth'})}
+$('saveCard').onclick=()=>{
+ const name=$('cardName').value.trim(),number=$('cardNumber').value.trim(),p=Number($('pageInput').value),s=Number($('pocketInput').value);
+ if(!name){$('message').textContent='Please enter a card name.';return}
+ if(!Number.isInteger(p)||p<1||p>360||!Number.isInteger(s)||s<1||s>9){$('message').textContent='Choose a page from 1–360 and pocket from 1–9.';return}
+ const k=key(p,s);if(cards[k]&&!(editing&&editing.p===p&&editing.s===s)&&!confirm('That pocket already has a card. Replace it?'))return;
+ if(editing&&key(editing.p,editing.s)!==k)delete cards[key(editing.p,editing.s)];
+ cards[k]={name,number};editing=null;$('cardName').value='';$('cardNumber').value='';$('saveCard').textContent='Save card to binder';$('message').textContent='Saved!';go(p);persist();
+};
+function search(){
+ const q=$('search').value.trim().toLowerCase();$('results').innerHTML='';if(!q)return;
+ const found=Object.entries(cards).filter(([k,c])=>`${c.name} ${c.number||''}`.toLowerCase().includes(q)).sort((a,b)=>{const [ap,as]=a[0].split('-').map(Number),[bp,bs]=b[0].split('-').map(Number);return ap-bp||as-bs});
+ if(!found.length){$('results').textContent='No matching cards yet. Add the card to your binder to make it searchable.';return}
+ for(const [k,c] of found){const [p,s]=k.split('-').map(Number),r=document.createElement('div');r.className='result';const info=document.createElement('div'),b=document.createElement('b');b.textContent=c.name;const small=document.createElement('small');small.textContent=`Page ${p} · Pocket ${s}${c.number?' · '+c.number:''}`;info.append(b,small);const btn=document.createElement('button');btn.textContent='Go to page';btn.onclick=()=>{go(p);$('slots').scrollIntoView({behavior:'smooth'})};r.append(info,btn);$('results').appendChild(r)}
+}
+$('searchBtn').onclick=search;$('search').addEventListener('keydown',e=>{if(e.key==='Enter')search()});$('clearSearch').onclick=()=>{$('search').value='';$('results').innerHTML=''};
+$('prev').onclick=()=>go(page-1);$('next').onclick=()=>go(page+1);$('first').onclick=()=>go(1);$('last').onclick=()=>go(360);
+updateCount();render();
+</script>
+</body></html>
